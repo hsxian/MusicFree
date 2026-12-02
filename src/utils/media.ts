@@ -66,6 +66,11 @@ export function mediaKey(ref: MediaRef): string {
     return JSON.stringify([ref.platform, ref.id]);
 }
 
+/** 下载 / 整曲缓存共用的字节身份：SHA256(mediaKey :: quality) */
+export function contentKeyOf(ref: MediaRef, quality: QualityKey): string {
+    return CryptoJS.SHA256(`${mediaKey(ref)}::${quality}`).toString();
+}
+
 /** mediaKey 的逆运算；不是 mediaKey 编码出的串（格式不符、字段非字符串）返回 null */
 export function parseMediaKey(key: string): MediaRef | null {
     let parsed: unknown;

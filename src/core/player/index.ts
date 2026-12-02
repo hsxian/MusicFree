@@ -14,6 +14,7 @@ import {
 } from '@/native/audioEngine';
 import { isLocalPlatform, isSameMediaRef, mediaKey } from '@/utils/media';
 
+import { playbackFileCache } from './playbackFileCache';
 import { PlayQueue } from './queue';
 import { PlayerSession } from './session';
 import { SlotController } from './slots';
@@ -150,6 +151,10 @@ export class Player implements IPlayer {
 
     async #runSetup(): Promise<void> {
         const maxCacheBytes = this.#config.get('basic.maxCacheSize');
+        if (this.#config.isValid('basic.maxCacheSize', maxCacheBytes)) {
+            playbackFileCache.configure(maxCacheBytes);
+        }
+        playbackFileCache.setup();
         this.#config.subscribe(['basic.notInterrupt'], () => {
             audioEngine.setMixWithOthers(
                 this.#config.get('basic.notInterrupt') ?? false,
@@ -190,6 +195,17 @@ export class Player implements IPlayer {
         await this.setup();
         await audioEngine.clearCache();
         return audioEngine.getCacheSize();
+    }
+
+    async getOfflineCacheSize(): Promise<number> {
+        await this.setup();
+        return playbackFileCache.getSize();
+    }
+
+    async clearOfflineCache(): Promise<number> {
+        await this.setup();
+        await playbackFileCache.clear();
+        return playbackFileCache.getSize();
     }
 
     // —— 播放控制 ——

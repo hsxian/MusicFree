@@ -1,5 +1,5 @@
 import { os } from '@/infra/device';
-import { delay } from '@/infra/timer';
+import { delay, withTimeout } from '@/infra/timer';
 import {
     audioEngine,
     AudioErrorCode,
@@ -16,6 +16,7 @@ import {
 } from '@/native/audioEngine';
 import { isLocalPlatform, isSameMediaRef, mediaKey } from '@/utils/media';
 
+import { playbackFileCache } from './playbackFileCache';
 import { sourceCacheKey, type SourceCache } from './sourceCache';
 import {
     RepeatMode,
@@ -32,6 +33,9 @@ import type { MusicItem, QualityKey } from '@/types';
 const ERROR_SKIP_DELAY_MS = 500;
 
 const MAX_ERROR_SKIP_DELAY_MS = 4000;
+
+/** 先下完再播的最长等待；超时立即回退远程，绝不把播放卡在下载里 */
+const WHOLE_TRACK_TIMEOUT_MS = 30_000;
 
 /**
  * 播放意图（JS 侧记账）：由 JS 命令维护，远程控制后按原生实际意图校正（见 #syncIntentFromNative），
@@ -117,6 +121,8 @@ export class SlotController {
     /** 串行 reconciler：命令与改槽操作按序执行；op 抛错被吞、链不断 */
     #chain: Promise<void> = Promise.resolve();
     #unsubs: Array<() => void> = [];
+    /** 预缓存代次：切歌 / reset 时自增，旧异步结果不得再写回当前槽 */
+    #cacheGeneration = 0;
 
     constructor(deps: SlotControllerDeps) {
         this.#resolver = deps.resolver;
@@ -151,6 +157,8 @@ export class SlotController {
 
     /** 播放某曲：设为 current 槽 + 算 next，下发两槽 */
     play(item: MusicItem, options?: PlayOptions): Promise<void> {
+        // 立即打断旧下载：命令排在 reconciler 后，不能等轮到它再取消
+        playbackFileCache.cancelAll();
         return this.#reconcile(async () => {
             this.#onUserCommand();
             await this.#setCurrent(
@@ -182,6 +190,7 @@ export class SlotController {
         startPosition?: number;
         onPositioned?: (seconds: number) => void;
     }): Promise<ControllerLoadResult> {
+        playbackFileCache.cancelAll();
         let result: ControllerLoadResult = { status: 'cancelled' };
         await this.#reconcile(async () => {
             if (!isValid()) {
@@ -216,6 +225,7 @@ export class SlotController {
 
     /** 加载当前曲但不出声（会话恢复：autoPlayWhenAppStart=false 时载入于 paused） */
     load(item: MusicItem): Promise<void> {
+        playbackFileCache.cancelAll();
         return this.#reconcile(async () => {
             this.#onUserCommand();
             await this.#setCurrent(item, 'paused');
@@ -270,6 +280,7 @@ export class SlotController {
     }
 
     stop(): Promise<void> {
+        playbackFileCache.cancelAll();
         return this.#reconcile(async () => {
             this.#onUserCommand();
             this.#intent = 'stopped';
@@ -320,6 +331,7 @@ export class SlotController {
 
     /** 跳下一首：无视 Single，永远前进一格（环绕） */
     skipToNext(): Promise<void> {
+        playbackFileCache.cancelAll();
         return this.#reconcile(async () => {
             this.#onUserCommand();
             await this.#skipBy(1);
@@ -328,6 +340,7 @@ export class SlotController {
 
     /** 跳上一首（环绕） */
     skipToPrevious(): Promise<void> {
+        playbackFileCache.cancelAll();
         return this.#reconcile(async () => {
             this.#onUserCommand();
             await this.#skipBy(-1);
@@ -373,6 +386,7 @@ export class SlotController {
 
     /** 清空两槽 + 停止 */
     reset(): Promise<void> {
+        playbackFileCache.cancelAll();
         return this.#reconcile(async () => {
             this.#onUserCommand();
             this.#intent = 'stopped';
@@ -623,11 +637,11 @@ export class SlotController {
         const prevCurrent = this.#current;
         const prevNext = this.#next;
         const prevIntent = this.#intent;
-        const current = this.#makeSlot(
-            item,
-            this.#hooks.getPreferredQuality(),
-            preferredLocalPath,
-        );
+        const quality = this.#hooks.getPreferredQuality();
+        // 先下完再播：未缓存且能拿到精确 progressive 源时，等整曲落盘后再下发原生
+        const localPath =
+            preferredLocalPath ?? (await this.#ensureWholeTrack(item, quality));
+        const current = this.#makeSlot(item, quality, localPath);
         const next = this.#nextSlotFor(item);
         this.#current = current;
         this.#next = next;
@@ -1104,6 +1118,9 @@ export class SlotController {
     /** 用户主动命令：取消待跳，清除失败歌曲和重试记录 */
     #onUserCommand(): void {
         this.#cancelAutoSkip();
+        this.#cacheGeneration += 1;
+        // 主动切歌 / 停止不再等整曲下载：取消后 #ensureWholeTrack 立刻回退到远程源
+        playbackFileCache.cancelAll();
         this.#failedTracks.clear();
         this.#retried.clear();
     }
@@ -1150,6 +1167,72 @@ export class SlotController {
         this.#failedTracks.clear();
         this.#retried.clear();
         this.#hooks.onPlaybackStarted(slot.item);
+        this.#prewarmNext(slot);
+    }
+
+    /** 当前曲出声后预缓存下一首；失败静默，切歌时按代次丢弃旧结果 */
+    #prewarmNext(current: Slot): void {
+        const next = this.#next;
+        if (!next || this.#pauseAfterCurrent || this.#current !== current) {
+            return;
+        }
+        const generation = this.#cacheGeneration;
+        this.#ensureWholeTrack(next.item, next.quality)
+            .then(localPath => {
+                this.#reconcile(async () => {
+                    if (
+                        generation !== this.#cacheGeneration ||
+                        this.#current !== current ||
+                        this.#next !== next ||
+                        !localPath
+                    ) {
+                        return;
+                    }
+                    next.preferredLocalPath = localPath;
+                    await audioEngine.setNext(next.audioItem);
+                });
+            })
+            .catch(() => undefined);
+    }
+
+    /** 未缓存则解析精确源并整曲下载；任何失败都返回 undefined 让播放走原路径 */
+    async #ensureWholeTrack(
+        item: MusicItem,
+        quality: QualityKey,
+    ): Promise<string | undefined> {
+        try {
+            return await withTimeout(
+                this.#fetchWholeTrack(item, quality),
+                WHOLE_TRACK_TIMEOUT_MS,
+            );
+        } catch {
+            // 超时 / 解析或下载异常：取消残留任务并回退远程，不让播放卡死
+            playbackFileCache.cancel(item, quality);
+            return undefined;
+        }
+    }
+
+    async #fetchWholeTrack(
+        item: MusicItem,
+        quality: QualityKey,
+    ): Promise<string | undefined> {
+        const cached = await playbackFileCache.get(item, quality);
+        if (cached) {
+            return cached;
+        }
+        if (isLocalPlatform(item.platform)) {
+            return undefined;
+        }
+        const source = await this.#resolver.resolveExactProgressive(
+            item,
+            quality,
+        );
+        if (!source) {
+            return undefined;
+        }
+        return (
+            (await playbackFileCache.ensure(item, quality, source)) ?? undefined
+        );
     }
 
     /** 取消待跳：中止等待中的自动跳歌，未在等待为 no-op */
