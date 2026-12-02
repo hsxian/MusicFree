@@ -154,11 +154,17 @@ export class Player implements IPlayer {
         if (this.#config.isValid('basic.maxCacheSize', maxCacheBytes)) {
             playbackFileCache.configure(maxCacheBytes);
         }
-        playbackFileCache.setup();
         this.#config.subscribe(['basic.notInterrupt'], () => {
             audioEngine.setMixWithOthers(
                 this.#config.get('basic.notInterrupt') ?? false,
             );
+        });
+        // 不阻塞播放器 setup；真正下载前 PlaybackFileCache.ensure 自己 await 同一 promise
+        playbackFileCache.setup().catch(() => undefined);
+        this.#pluginManager.subscribeMatchNamesChange?.(platform => {
+            playbackFileCache
+                .invalidatePlatform(platform)
+                .catch(() => undefined);
         });
         await this.#slots.setup({
             cacheEnabled: true,
