@@ -752,6 +752,20 @@ describe('缓存键是否精确', () => {
         expect(outcome.ok && outcome.source.approximate).toBeFalsy();
     });
 
+    it('legacy 码率字符串不算音质回退，整曲缓存照常放行', async () => {
+        const getMediaSource = jest.fn().mockResolvedValue({
+            url: 'https://cdn/standard.mp3',
+            quality: '128k',
+        });
+        const { resolver } = createResolver({
+            plugin: pluginWith(getMediaSource),
+        });
+
+        expect(
+            await resolver.resolveExactProgressive(item, 'standard'),
+        ).toEqual({ url: 'https://cdn/standard.mp3' });
+    });
+
     it('回退到别的音质：标为不精确', async () => {
         const getMediaSource = jest
             .fn()
