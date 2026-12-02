@@ -47,12 +47,12 @@ function matchesItem(
         value.toLowerCase().replace(/[^0-9a-z\u4e00-\u9fa5]/g, '');
     const title = tags.fields.TITLE?.[0];
     const artist = tags.fields.ARTIST?.[0];
-    return (
-        !!title &&
-        !!artist &&
-        norm(title) === norm(item.title) &&
-        norm(artist) === norm(item.artist)
-    );
+    // 读不出 tag（无 ID3 的正经文件）时无从校验，放行缓存：
+    // 否则每次联网都整首下完又丢弃，永不命中，白耗流量。真错版仍带 tag 且对不上，照样拦。
+    if (!title || !artist) {
+        return true;
+    }
+    return norm(title) === norm(item.title) && norm(artist) === norm(item.artist);
 }
 
 interface CacheEntry {
@@ -341,11 +341,16 @@ export class PlaybackFileCache {
             return;
         }
         try {
-            if (!matchesItem(await readTags(path), task)) {
+            const tags = await readTags(path);
+            if (!matchesItem(tags, task)) {
                 // 插件兜底拿到了同名错曲：删文件、不写索引，交回上层升档重试
                 await unlink(path).catch(() => undefined);
                 console.warn(
-                    `[PlaybackCache] task=${taskId} 曲目身份不符，丢弃`,
+                    `[PlaybackCache] task=${taskId} 曲目身份不符，丢弃 ` +
+                        `tagTitle=${JSON.stringify(tags.fields.TITLE?.[0] ?? null)} ` +
+                        `tagArtist=${JSON.stringify(tags.fields.ARTIST?.[0] ?? null)} ` +
+                        `wantTitle=${JSON.stringify(task.title)} ` +
+                        `wantArtist=${JSON.stringify(task.artist)}`,
                 );
                 this.#settle(taskId, null, attemptId);
                 return;
