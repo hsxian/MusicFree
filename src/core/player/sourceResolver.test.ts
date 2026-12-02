@@ -75,6 +75,7 @@ function createResolver(over: {
     cachedUrl?: string;
     plugin?: Plugin;
     localFiles?: ReturnType<IMediaMeta['getLocalFiles']>;
+    src?: Record<string, unknown>;
     /** 相似歌兜底可用的其它插件（给了即打开兜底开关） */
     similarPlugins?: Plugin[];
 }) {
@@ -95,6 +96,8 @@ function createResolver(over: {
             (over.localPath
                 ? [{ path: over.localPath, quality: over.localQuality }]
                 : []),
+        getSrc: () => over.src,
+        setSrc: jest.fn(),
     } as unknown as IMediaMeta;
     const resolveWith = jest.fn(
         async (
@@ -133,7 +136,12 @@ function createResolver(over: {
         config,
         cache,
     });
-    return { resolver, resolveWith, rememberStreamType };
+    return {
+        resolver,
+        resolveWith,
+        rememberStreamType,
+        setSrc: mediaMeta.setSrc as jest.Mock,
+    };
 }
 
 /** 把订阅推到某个网络归类（模拟 netinfo 首报） */
@@ -799,5 +807,55 @@ describe('缓存键是否精确', () => {
                 approximate: true,
             },
         });
+    });
+});
+
+describe('_src 救回', () => {
+    it('从 legacy MediaExtra 读到的 _src 注入插件调用', async () => {
+        const getMediaSource = jest
+            .fn()
+            .mockResolvedValue({ url: 'https://cdn/standard.mp3' });
+        const plugin = {
+            platform: 'demo',
+            supportedMethods: new Set(['getMediaSource']),
+            methods: { getMediaSource },
+            definition: {},
+        } as unknown as Plugin;
+        const { resolver } = createResolver({
+            plugin,
+            src: { qq: { mediaMid: 'mid-1' } },
+        });
+
+        await resolver.resolve(item, 'standard');
+
+        expect(getMediaSource).toHaveBeenCalledWith(
+            expect.objectContaining({ _src: { qq: { mediaMid: 'mid-1' } } }),
+            'standard',
+        );
+    });
+
+    it('取源失败时用插件详情补回 _src 并重试', async () => {
+        const getMediaSource = jest
+            .fn()
+            .mockResolvedValueOnce(null)
+            .mockResolvedValue({ url: 'https://cdn/standard.mp3' });
+        const getMusicInfo = jest
+            .fn()
+            .mockResolvedValue({ _src: { qq: { mediaMid: 'mid-2' } } });
+        const plugin = {
+            platform: 'demo',
+            supportedMethods: new Set(['getMediaSource', 'getMusicInfo']),
+            methods: { getMediaSource, getMusicInfo },
+            definition: {},
+        } as unknown as Plugin;
+        const { resolver, setSrc } = createResolver({ plugin });
+
+        const outcome = await resolver.resolve(item, 'standard');
+
+        expect(outcome).toMatchObject({ ok: true });
+        expect(getMediaSource.mock.calls[1][0]).toMatchObject({
+            _src: { qq: { mediaMid: 'mid-2' } },
+        });
+        expect(setSrc).toHaveBeenCalled();
     });
 });

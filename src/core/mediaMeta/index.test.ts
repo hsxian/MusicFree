@@ -547,3 +547,26 @@ describe('clearLocalFile (#674)', () => {
         expect(meta.hasLocalFile(ref)).toBe(false);
     });
 });
+
+describe('src 取源字段', () => {
+    const ref = { platform: 'demo', id: 'song' };
+
+    it('读取 legacy MediaExtra 里的 src', () => {
+        seedStored('demo', 'song', { src: { qq: { mediaMid: 'mid' } } });
+        expect(meta.getSrc(ref)).toEqual({ qq: { mediaMid: 'mid' } });
+    });
+
+    it('写入 src 时合并保留其它字段', () => {
+        seedStored('demo', 'song', { lyricOffset: 3 });
+        meta.setSrc(ref, { qq: { mediaMid: 'mid' } });
+        expect(readStored('demo', 'song')).toEqual({
+            lyricOffset: 3,
+            src: { qq: { mediaMid: 'mid' } },
+        });
+    });
+
+    it('空 src 不当作有效救回数据', () => {
+        seedStored('demo', 'song', { src: {} });
+        expect(meta.getSrc(ref)).toBeUndefined();
+    });
+});
