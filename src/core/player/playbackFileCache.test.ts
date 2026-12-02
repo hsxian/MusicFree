@@ -222,4 +222,47 @@ describe('PlaybackFileCache', () => {
         await expect(cache.get(item, 'standard')).resolves.toBeNull();
         cache.dispose();
     });
+
+    it('下载文件读不出 tag 时不误杀，仍写入索引', async () => {
+        mockReadTags.mockResolvedValue({
+            fields: { TITLE: [], ARTIST: [] },
+            durationMs: 100000,
+            bitrateKbps: 128,
+            sampleRateHz: 44100,
+            channels: 2,
+            hasCoverArt: false,
+        });
+        const cache = new PlaybackFileCache();
+        await cache.setup();
+        let taskId = '';
+        let contentKey = '';
+        mockStart.mockImplementationOnce(async request => {
+            taskId = request.taskId;
+            contentKey = request.contentKey;
+            return { ...request, attemptId: 7, existingBytes: 0 };
+        });
+
+        const pending = cache.ensure(item, 'standard', {
+            url: 'https://example.com/notag.mp3',
+        });
+        for (let i = 0; i < 20 && mockStart.mock.calls.length === 0; i += 1) {
+            await new Promise<void>(resolve => setImmediate(resolve));
+        }
+        mockListeners.onComplete!({
+            taskId,
+            attemptId: 7,
+            contentKey,
+            path: '/cache/playback/notag.mp3',
+            extension: 'mp3',
+            sizeBytes: 2048,
+            taggedOk: true,
+        });
+
+        await expect(pending).resolves.toBe('/cache/playback/notag.mp3');
+        expect(mockUnlink).not.toHaveBeenCalled();
+        await expect(cache.get(item, 'standard')).resolves.toBe(
+            '/cache/playback/notag.mp3',
+        );
+        cache.dispose();
+    });
 });
