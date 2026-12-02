@@ -29,6 +29,11 @@ export const keyOfUserVariables = (platform: string) =>
 const ALTERNATIVE_SUFFIX = '.alternativePlugin';
 export const keyOfAlternative = (platform: string) =>
     `${platform}${ALTERNATIVE_SUFFIX}`;
+const MATCH_NAMES_SUFFIX = '.matchNames';
+/** 单个插件最多保留的匹配名数，防止误输入长串拖慢解析 */
+const MAX_MATCH_NAMES = 20;
+export const keyOfMatchNames = (platform: string) =>
+    `${platform}${MATCH_NAMES_SUFFIX}`;
 
 export class PluginMeta {
     // —— 注册表（元数据缓存，新 key）——
@@ -128,6 +133,57 @@ export class PluginMeta {
             keyOfAlternative(platform),
             altPlatform ?? undefined,
         );
+    }
+
+    // —— 平台匹配名 ——
+
+    getMatchNames(platform: string): string[] {
+        const names = getObject<string[]>(
+            pluginMetaStore,
+            keyOfMatchNames(platform),
+        );
+        return Array.isArray(names)
+            ? this.#normalizeMatchNames(platform, names)
+            : [];
+    }
+
+    setMatchNames(platform: string, names: string[]): void {
+        const normalized = this.#normalizeMatchNames(platform, names);
+        if (normalized.length) {
+            setObject(pluginMetaStore, keyOfMatchNames(platform), normalized);
+        } else {
+            pluginMetaStore.remove(keyOfMatchNames(platform));
+        }
+    }
+
+    /** trim、去空、去重、剔除主键自身、限长；不改入参 */
+    #normalizeMatchNames(platform: string, names: string[]): string[] {
+        const seen = new Set<string>();
+        const result: string[] = [];
+        for (const raw of names) {
+            const name = raw?.trim();
+            if (!name || name === platform || seen.has(name)) {
+                continue;
+            }
+            seen.add(name);
+            result.push(name);
+            if (result.length >= MAX_MATCH_NAMES) {
+                break;
+            }
+        }
+        return result;
+    }
+
+    /** 枚举全部匹配名（platform → names）；备份快照用 */
+    getAllMatchNames(): Map<string, string[]> {
+        const result = new Map<string, string[]>();
+        for (const key of pluginMetaStore.getAllKeys()) {
+            if (key.endsWith(MATCH_NAMES_SUFFIX)) {
+                const platform = key.slice(0, -MATCH_NAMES_SUFFIX.length);
+                result.set(platform, this.getMatchNames(platform));
+            }
+        }
+        return result;
     }
 
     /** 枚举全部替代源（platform → altPlatform）；备份快照用，含已卸载 platform 保留的偏好 */

@@ -53,6 +53,23 @@ describe('SourceCache 落盘', () => {
     });
 });
 
+describe('SourceCache 精准失效', () => {
+    it('只删除命中平台的缓存键', async () => {
+        const cache = new SourceCache();
+        const a = JSON.stringify(['old-platform', 'a', 'standard']);
+        const b = JSON.stringify(['other', 'b', 'standard']);
+        await cache.resolveWith(a, async () => ({ resolved: resolved() }));
+        await cache.resolveWith(b, async () => ({ resolved: resolved() }));
+
+        cache.invalidatePlatform('old-platform');
+
+        expect(cache.get(a)).toBeUndefined();
+        expect(cache.get(b)).toBeDefined();
+        expect(mockRemove).toHaveBeenCalledWith(a);
+        expect(mockRemove).not.toHaveBeenCalledWith(b);
+    });
+});
+
 describe('SourceCache 水合', () => {
     const persisted = (extra: Record<string, unknown> = {}) => ({
         source: { url: 'https://cdn/a.mp3' },

@@ -124,6 +124,8 @@ function createResolver(over: {
         pickSourcePlugin: () => over.plugin,
         getAll: () => over.similarPlugins ?? [],
         isEnabled: () => true,
+        resolvePlatform: (platform: string) => platform,
+        subscribeMatchNamesChange: () => () => undefined,
     } as unknown as IPluginManager;
     const resolver = new SourceResolver({
         pluginManager: plugins,

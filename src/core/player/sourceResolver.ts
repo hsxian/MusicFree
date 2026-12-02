@@ -231,6 +231,10 @@ export class SourceResolver {
         this.#mediaMeta = deps.mediaMeta;
         this.#config = deps.config;
         this.#cache = deps.cache;
+        // 匹配名变更后只失效相关平台的解析缓存；单例常驻，退订函数不保留
+        this.#plugins.subscribeMatchNamesChange?.(platform => {
+            this.#cache.invalidatePlatform(platform);
+        });
         // 单例常驻，退订函数不保留
         onNetworkClassChange(next => {
             this.#network = next;
@@ -359,10 +363,16 @@ export class SourceResolver {
         opts: ResolveOptions,
         deadline: number,
     ): Promise<Candidate | null> {
-        // 1. 有效解析插件：配了替代源（且它能解析）就换成它喂同一 item，否则本插件（parser-swap，对齐 legacy）
+        // 1. 有效解析插件：只走相似歌兜底时不选本插件；否则先把旧 platform 归一到当前主键，
+        // 再交给上游的替代源/本插件选择（parser-swap，对齐 legacy）。只换解析时用的身份，不改 DTO。
+        const canonicalPlatform = this.#plugins.resolvePlatform(item.platform);
         const parser = opts.similarOnly
             ? null
-            : this.#plugins.pickSourcePlugin(item);
+            : this.#plugins.pickSourcePlugin(
+                  canonicalPlatform === item.platform
+                      ? item
+                      : { ...item, platform: canonicalPlatform },
+              );
         if (parser) {
             const r = await this.#tryPluginSource(
                 parser,
