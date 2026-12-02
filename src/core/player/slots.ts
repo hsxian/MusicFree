@@ -1228,8 +1228,10 @@ export class SlotController {
         item: MusicItem,
         quality: QualityKey,
     ): Promise<string | undefined> {
+        const key = `${item.platform}/${item.id}/${quality}`;
         const cached = await playbackFileCache.get(item, quality);
         if (cached) {
+            console.warn(`[PlaybackCache] ${key} 命中本地缓存`);
             return cached;
         }
         if (isLocalPlatform(item.platform)) {
@@ -1242,9 +1244,11 @@ export class SlotController {
         if (!source) {
             return undefined;
         }
-        return (
-            (await playbackFileCache.ensure(item, quality, source)) ?? undefined
+        const path = await playbackFileCache.ensure(item, quality, source);
+        console.warn(
+            `[PlaybackCache] ${key} ensure=${path ? 'ok' : 'fallback'}`,
         );
+        return path ?? undefined;
     }
 
     /** 取消待跳：中止等待中的自动跳歌，未在等待为 no-op */

@@ -5,7 +5,13 @@
 import { exists, mkdir, unlink } from '@dr.pogodin/react-native-fs';
 
 import { playbackCacheDir } from '@/infra/paths';
-import { getObject, getOrCreateMMKV, setObject } from '@/infra/storage';
+import {
+    getObject,
+    getOrCreateMMKV,
+    getStoreVersion,
+    setObject,
+    setStoreVersion,
+} from '@/infra/storage';
 import {
     DownloadConflictStrategy,
     downloadEngine,
@@ -28,6 +34,8 @@ const TOTAL_MS = 3 * 60_000;
 const TICK_MS = 1_000;
 /** 默认容量 512MB，由 Player 用 basic.maxCacheSize 覆盖 */
 const DEFAULT_LIMIT = 512 * 1024 * 1024;
+/** 索引格式版本：旧索引里的文件可能来自插件兜底拿错的曲目，升级后丢弃重建 */
+const STORE_VERSION = 2;
 
 interface CacheEntry {
     contentKey: string;
@@ -107,9 +115,12 @@ export class PlaybackFileCache {
             ).catch(() => undefined);
             downloadEngine.ackCompletion(event.taskId);
         });
-        downloadEngine.onError(event =>
-            this.#settle(event.taskId, null, event.attemptId),
-        );
+        downloadEngine.onError(event => {
+            console.warn(
+                `[PlaybackCache] task=${event.taskId} 下载失败 ${event.code}/${event.phase} http=${event.httpStatus}`,
+            );
+            this.#settle(event.taskId, null, event.attemptId);
+        });
         downloadEngine.onCanceled(event =>
             this.#settle(event.taskId, null, event.attemptId),
         );
@@ -258,6 +269,7 @@ export class PlaybackFileCache {
                 startedAt: Date.now(),
             });
         });
+        console.warn(`[PlaybackCache] task=${taskId} start`);
         try {
             const ack = await downloadEngine.start({
                 taskId,
@@ -353,7 +365,22 @@ export class PlaybackFileCache {
 
     #hydrate(): void {
         try {
+            // 老版本索引里的文件可能来自插件兜底拿错的曲目，清掉索引与文件重新下载
+            if (getStoreVersion(this.#mmkv) < STORE_VERSION) {
+                for (const key of this.#mmkv.getAllKeys()) {
+                    const entry = getObject<unknown>(this.#mmkv, key);
+                    if (isValidEntry(entry)) {
+                        unlink(entry.path).catch(() => undefined);
+                    }
+                    this.#mmkv.remove(key);
+                }
+                setStoreVersion(this.#mmkv, STORE_VERSION);
+                return;
+            }
             for (const key of this.#mmkv.getAllKeys()) {
+                if (key.startsWith('$')) {
+                    continue;
+                }
                 const entry = getObject<unknown>(this.#mmkv, key);
                 if (!isValidEntry(entry)) {
                     this.#mmkv.remove(key);
