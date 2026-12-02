@@ -4,6 +4,7 @@
  */
 import { exists, mkdir, unlink } from '@dr.pogodin/react-native-fs';
 
+import { readTags } from '@/infra/audioTags';
 import { playbackCacheDir } from '@/infra/paths';
 import {
     getObject,
@@ -37,6 +38,23 @@ const DEFAULT_LIMIT = 512 * 1024 * 1024;
 /** 索引格式版本：旧索引里的文件可能来自插件兜底拿错的曲目，升级后丢弃重建 */
 const STORE_VERSION = 2;
 
+/** 归一化歌名/歌手用于比对：插件兜底可能拿同名不同歌手的版本，不能只靠 URL 成功就缓存 */
+function matchesItem(
+    tags: { fields: Record<string, string[]> },
+    item: Pick<MusicItem, 'title' | 'artist'>,
+): boolean {
+    const norm = (value: string) =>
+        value.toLowerCase().replace(/[^0-9a-z\u4e00-\u9fa5]/g, '');
+    const title = tags.fields.TITLE?.[0];
+    const artist = tags.fields.ARTIST?.[0];
+    return (
+        !!title &&
+        !!artist &&
+        norm(title) === norm(item.title) &&
+        norm(artist) === norm(item.artist)
+    );
+}
+
 interface CacheEntry {
     contentKey: string;
     path: string;
@@ -52,6 +70,8 @@ interface PendingTask {
     contentKey: string;
     platform: string;
     id: string;
+    title: string;
+    artist: string;
     quality: QualityKey;
     attemptId?: number;
     resolve: (path: string | null) => void;
@@ -263,6 +283,8 @@ export class PlaybackFileCache {
                 contentKey,
                 platform: item.platform,
                 id: item.id,
+                title: item.title,
+                artist: item.artist,
                 quality,
                 resolve,
                 lastProgressAt: Date.now(),
@@ -317,6 +339,19 @@ export class PlaybackFileCache {
         if (!(await exists(path))) {
             this.#settle(taskId, null, attemptId);
             return;
+        }
+        try {
+            if (!matchesItem(await readTags(path), task)) {
+                // 插件兜底拿到了同名错曲：删文件、不写索引，交回上层升档重试
+                await unlink(path).catch(() => undefined);
+                console.warn(
+                    `[PlaybackCache] task=${taskId} 曲目身份不符，丢弃`,
+                );
+                this.#settle(taskId, null, attemptId);
+                return;
+            }
+        } catch {
+            // 无 tag / 格式不支持时无从校验，不误杀缓存
         }
         const key = sourceCacheKey(
             { platform: task.platform, id: task.id },
