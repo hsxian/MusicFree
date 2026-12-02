@@ -14,7 +14,12 @@ import {
     type RemoteAction,
     type SetupOptions,
 } from '@/native/audioEngine';
-import { isLocalPlatform, isSameMediaRef, mediaKey } from '@/utils/media';
+import {
+    isLocalPlatform,
+    isSameMediaRef,
+    mediaKey,
+    QUALITY_KEYS,
+} from '@/utils/media';
 
 import { playbackFileCache } from './playbackFileCache';
 import { sourceCacheKey, type SourceCache } from './sourceCache';
@@ -1212,31 +1217,46 @@ export class SlotController {
         }
     }
 
+    /** 目标档优先，随后按更高档就近重试：插件兜底错版被 tag 校验丢弃时升档拿官方源 */
     async #fetchWholeTrack(
         item: MusicItem,
         quality: QualityKey,
     ): Promise<string | undefined> {
-        const key = `${item.platform}/${item.id}/${quality}`;
-        const cached = await playbackFileCache.get(item, quality);
-        if (cached) {
-            console.warn(`[PlaybackCache] ${key} 命中本地缓存`);
-            return cached;
+        const order = [
+            quality,
+            ...QUALITY_KEYS.slice(QUALITY_KEYS.indexOf(quality) + 1),
+        ];
+        for (const q of order) {
+            const cached = await playbackFileCache.get(item, q);
+            if (cached) {
+                console.warn(
+                    `[PlaybackCache] ${item.platform}/${item.id}/${q} 命中本地缓存`,
+                );
+                return cached;
+            }
         }
         if (isLocalPlatform(item.platform)) {
             return undefined;
         }
-        const source = await this.#resolver.resolveExactProgressive(
-            item,
-            quality,
-        );
-        if (!source) {
-            return undefined;
+        for (const q of order) {
+            const source = await this.#resolver.resolveExactProgressive(
+                item,
+                q,
+            );
+            if (!source) {
+                continue;
+            }
+            const path = await playbackFileCache.ensure(item, q, source);
+            console.warn(
+                `[PlaybackCache] ${item.platform}/${item.id}/${q} ensure=${
+                    path ? 'ok' : 'fallback'
+                }`,
+            );
+            if (path) {
+                return path;
+            }
         }
-        const path = await playbackFileCache.ensure(item, quality, source);
-        console.warn(
-            `[PlaybackCache] ${key} ensure=${path ? 'ok' : 'fallback'}`,
-        );
-        return path ?? undefined;
+        return undefined;
     }
 
     /** 取消待跳：中止等待中的自动跳歌，未在等待为 no-op */

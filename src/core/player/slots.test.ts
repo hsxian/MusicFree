@@ -125,6 +125,15 @@ jest.mock('./sourceCache', () => ({
     sourceCacheKey: (item: { platform: string; id: string }, quality: string) =>
         `${item.platform}:${item.id}:${quality}`,
 }));
+jest.mock('./playbackFileCache', () => ({
+    playbackFileCache: {
+        get: jest.fn(async () => null),
+        ensure: jest.fn(async () => null),
+        cancel: jest.fn(),
+        cancelAll: jest.fn(),
+        setup: jest.fn(async () => undefined),
+    },
+}));
 
 import { audioEngine, StreamType } from '@/native/audioEngine';
 import { LOCAL_MEDIA_PLATFORM } from '@/utils/media';
@@ -170,7 +179,10 @@ function makeController(
         onError: jest.fn(),
     };
     const controller = new SlotController({
-        resolver: resolver as SourceResolver,
+        resolver: {
+            resolveExactProgressive: async () => null,
+            ...resolver,
+        } as SourceResolver,
         cache: {
             getStreamType: () => undefined,
             invalidate: jest.fn(),
