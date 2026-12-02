@@ -46,11 +46,16 @@ const NETWORK_PROBE_TIMEOUT_MS = 1500;
 /** getMediaSource 出错后重试前的延时（毫秒，对齐 legacy） */
 const RETRY_DELAY_MS = 150;
 
-/** 一个候选解析结果：可播音源 + 用于定缓存 TTL 的 maxAge + 是否来自相似歌兜底 */
+/**
+ * 一个候选解析结果：可播音源 + 缓存 TTL + 是否相似歌兜底 + 是否命中请求档位。
+ * exact 看的是「在请求档位上拿到源」，不能比插件返回的 quality 字符串：
+ * legacy 插件回 128k / 320k 这类码率，和 QualityKey 的 standard 永远不等。
+ */
 type Candidate = {
     resolved: ResolvedSource;
     maxAge?: number;
     similar?: boolean;
+    exact?: boolean;
 };
 
 /**
@@ -284,10 +289,7 @@ export class SourceResolver {
                 opts ?? {},
                 deadline,
             );
-            if (
-                candidate &&
-                (candidate.similar || candidate.resolved.quality !== quality)
-            ) {
+            if (candidate && (candidate.similar || !candidate.exact)) {
                 return {
                     ...candidate,
                     resolved: { ...candidate.resolved, approximate: true },
@@ -332,9 +334,20 @@ export class SourceResolver {
         if (
             !candidate ||
             candidate.similar ||
-            candidate.resolved.quality !== quality ||
+            !candidate.exact ||
             candidate.resolved.streamType !== StreamType.Progressive
         ) {
+            console.warn(
+                `[PlaybackCache] ${item.platform}/${
+                    item.id
+                }/${quality} 精确源拒绝：${
+                    !candidate
+                        ? '无候选'
+                        : candidate.similar
+                        ? '相似歌'
+                        : `非请求档位=${candidate.resolved.quality} 类型=${candidate.resolved.streamType}`
+                }`,
+            );
             return null;
         }
         const url = candidate.resolved.source.url;
@@ -471,6 +484,7 @@ export class SourceResolver {
                         mapLegacyCacheControlToMaxAge(
                             plugin.definition?.cacheControl,
                         ),
+                    exact: q === quality,
                 };
             }
         }
@@ -533,6 +547,7 @@ export class SourceResolver {
                         quality: embed.quality ?? q,
                     },
                     maxAge: embed.maxAge,
+                    exact: q === quality,
                 };
             }
             // 静态音质表里的直链（qualities[q].url，legacy 路径）
@@ -548,6 +563,7 @@ export class SourceResolver {
                         streamType: detectStreamType(qualitySource.url),
                         quality: q,
                     },
+                    exact: q === quality,
                 };
             }
         }
@@ -563,6 +579,7 @@ export class SourceResolver {
                     // 通用直链无音质信息，归 standard（对齐 legacy），不冒充请求音质
                     quality: 'standard',
                 },
+                exact: quality === 'standard',
             };
         }
         return null;
