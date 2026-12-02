@@ -10,6 +10,7 @@ import type { QueryClient } from '@tanstack/react-query';
 export async function clearStreamingCacheAndUpdate(
     queryClient: QueryClient,
 ): Promise<void> {
+    await player.clearOfflineCache();
     const remaining = await player.clearStreamingCache();
     await queryClient.cancelQueries({
         queryKey: streamingCacheSizeQueryKey,

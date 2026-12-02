@@ -52,3 +52,6 @@ export const defaultDownloadDir = `${basePath}/download`;
  * 其下分两区：custom/ 是用户手工编辑的词（持久），cache-v3/ 是插件词与关联来源的词（可淘汰；更早的 cache/、cache-v2/ 已作废）
  */
 export const lyricDir = `${basePath}/lyric`;
+
+/** 播放文件缓存根目录（离线可播的整曲文件；与用户下载库隔离） */
+export const playbackCacheDir = `${basePath}/playback-cache`;

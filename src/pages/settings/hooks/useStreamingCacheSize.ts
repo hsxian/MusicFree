@@ -7,11 +7,17 @@ export const streamingCacheSizeQueryKey = [
     'streamingCacheSize',
 ] as const;
 
-/** 设置页读取 progressive 流式缓存占用；每次重新进入页面都刷新 */
+/** 设置页读取音乐缓存总占用（流式 + 整曲离线）；每次重新进入页面都刷新 */
 export function useStreamingCacheSize() {
     return useQuery({
         queryKey: streamingCacheSizeQueryKey,
-        queryFn: () => player.getStreamingCacheSize(),
+        queryFn: async () => {
+            const [streaming, offline] = await Promise.all([
+                player.getStreamingCacheSize(),
+                player.getOfflineCacheSize(),
+            ]);
+            return streaming + offline;
+        },
         staleTime: 0,
     });
 }

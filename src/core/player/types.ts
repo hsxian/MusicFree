@@ -95,6 +95,10 @@ export interface IPlayer {
     getStreamingCacheSize(): Promise<number>;
     /** 清空 progressive 流式缓存，并返回清理后的实际剩余字节 */
     clearStreamingCache(): Promise<number>;
+    /** 播放文件缓存（整曲离线缓存）当前占用字节 */
+    getOfflineCacheSize(): Promise<number>;
+    /** 清空整曲离线缓存，并返回清理后的实际剩余字节 */
+    clearOfflineCache(): Promise<number>;
 
     // —— 播放控制 ——
 
