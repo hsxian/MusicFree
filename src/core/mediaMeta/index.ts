@@ -67,6 +67,10 @@ export interface IMediaMeta {
     setLyricOverride(ref: MediaRef, override: LyricOverride): boolean;
     /** 清除用户指定的歌词来源（恢复默认歌词）；保留 downloadData/lyricOffset 等其它字段 */
     clearLyricOverride(ref: MediaRef): void;
+    /** 插件私有的取源字段（legacy `src`），与 legacy MediaExtra.<platform> 同存储契约 */
+    getSrc(ref: MediaRef): Record<string, unknown> | undefined;
+    /** 写入插件私有取源字段；合并记录保留其它字段 */
+    setSrc(ref: MediaRef, src: Record<string, unknown>): void;
 }
 
 /**
@@ -146,6 +150,8 @@ interface StoredMediaMeta {
     lyricOffset?: number;
     /** 用户指定的歌词来源（关联 / 手工编辑）；文本不在这里，见 core/lyric 的 fileStore */
     lyricOverride?: LyricOverride;
+    /** 插件私有的取源字段（legacy `src`）；老曲目缺它时插件取源直接失败 */
+    src?: Record<string, unknown>;
 }
 
 /** 持久化数据可被篡改 / 跨版本漂移，读回的来源记录必须逐形状校验 */
@@ -389,6 +395,22 @@ export class MediaMeta implements IMediaMeta, IMediaMetaTransfer {
         const next = withoutLegacyAssociation(stored);
         delete next.lyricOverride;
         setObject(store, ref.id, next);
+    }
+
+    getSrc(ref: MediaRef): Record<string, unknown> | undefined {
+        const src = this.#read(ref)?.src;
+        return isRecord(src) && Object.keys(src).length > 0 ? src : undefined;
+    }
+
+    setSrc(ref: MediaRef, src: Record<string, unknown>): void {
+        if (!ref.platform || !ref.id || Object.keys(src).length === 0) {
+            return;
+        }
+        const store = getOrCreateMMKV(
+            `${MEDIA_EXTRA_STORE_PREFIX}${ref.platform}`,
+        );
+        const stored = getObject<StoredMediaMeta>(store, ref.id) ?? {};
+        setObject(store, ref.id, { ...stored, src });
     }
 
     // —— 备份传输 ——

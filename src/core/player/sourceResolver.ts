@@ -18,12 +18,13 @@ import {
     sourceCacheKey,
     type ResolvedSource,
 } from './sourceCache';
+import { recoverItemSrc, type ItemWithSrc } from './sourceRecovery';
 
 import type { IConfig } from '@/core/config';
 import type { IMediaMeta } from '@/core/mediaMeta';
 import type { IPluginManager, Plugin } from '@/core/plugin';
 import type { NetworkClass } from '@/infra/network';
-import type { MediaSource, MusicItem, QualityKey } from '@/types';
+import type { MediaRef, MediaSource, MusicItem, QualityKey } from '@/types';
 
 /** 相似歌搜索时每个插件取前几条候选 */
 const SIMILAR_CANDIDATES = 2;
@@ -364,11 +365,27 @@ export class SourceResolver {
                 : { ...item, platform: canonicalPlatform },
         );
         if (parser) {
+            // 匹配名命中说明曲目的 platform 是旧身份；解析插件应按当前主键识别自己。
+            // 只给插件用浅拷贝改身份，不从 DTO 落盘；_src 取 legacy MediaExtra 里插件自己产出的值。
+            const src = this.#mediaMeta.getSrc(item);
+            const pluginItem: ItemWithSrc = {
+                ...item,
+                platform: canonicalPlatform,
+                ...(src ? { _src: src } : {}),
+            };
+            console.warn(
+                `[Src] ${item.platform}/${
+                    item.id
+                } platform=${canonicalPlatform} _src=${
+                    src ? Object.keys(src).join(',') : '无'
+                }`,
+            );
             const r = await this.#tryPluginSource(
                 parser,
-                item,
+                pluginItem,
                 quality,
                 deadline,
+                item,
             );
             if (r) {
                 return r;
@@ -393,12 +410,13 @@ export class SourceResolver {
         return null;
     }
 
-    /** 在给定插件上按音质回退链调 getMediaSource */
+    /** 在给定插件上按音质回退链调 getMediaSource；首轮失败时用插件自己的详情/搜索补 _src 再试一次 */
     async #tryPluginSource(
         plugin: Plugin,
-        item: MusicItem,
+        item: ItemWithSrc,
         quality: QualityKey,
         deadline: number,
+        ref: MediaRef = item,
     ): Promise<Candidate | null> {
         if (!plugin.supportedMethods.has('getMediaSource')) {
             return null;
@@ -406,19 +424,44 @@ export class SourceResolver {
         // TODO 错误恢复的“已试候选”上下文（跳过失败过的 url/音质/插件继续回退）在 slots 错误处理处接入
         const direction = this.#config.get('basic.playQualityOrder') ?? 'asc';
         const order = getQualityFallbackOrder(quality, direction);
+        let workingItem = item;
+        let recovered = false;
         for (const [index, q] of order.entries()) {
             if (Date.now() >= deadline) {
                 return null;
             }
             // 抛错只给链上第一档重试一次：后面各档单发。四档各打两遍会把一个坏插件放大成八次请求
             // （用户反馈「一秒几十个请求」的一层来源），而回退到下一档本身就是对同一后端的又一次尝试
-            const result = await this.#callGetMediaSource(
+            let result = await this.#callGetMediaSource(
                 plugin,
-                item,
+                workingItem,
                 q,
                 deadline,
                 index === 0,
             );
+            if (
+                (result.kind === 'none' || result.kind === 'error') &&
+                !recovered &&
+                Date.now() < deadline
+            ) {
+                recovered = true;
+                const next = await recoverItemSrc(
+                    plugin,
+                    workingItem,
+                    deadline,
+                );
+                if (next?._src) {
+                    this.#mediaMeta.setSrc(ref, next._src);
+                    workingItem = next;
+                    result = await this.#callGetMediaSource(
+                        plugin,
+                        workingItem,
+                        q,
+                        deadline,
+                        false,
+                    );
+                }
+            }
             if (result.kind === 'timeout') {
                 return null; // 后端卡住：别的档走同一后端，再试只会耗光预算
             }
