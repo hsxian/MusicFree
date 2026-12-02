@@ -306,6 +306,48 @@ export class SourceResolver {
     }
 
     /**
+     * 为整曲缓存取精确 progressive 直链：不做相似歌兜底、不接受音质回退。
+     * 缓存键绑请求音质，模糊/回退结果落进去会污染后续离线命中，故这里一律拒绝。
+     */
+    async resolveExactProgressive(
+        item: MusicItem,
+        quality: QualityKey,
+    ): Promise<AudioSource | null> {
+        if (await this.#blockedByCellular(item)) {
+            return null;
+        }
+        // 本地 / 已下载曲不该走联网缓存
+        for (const local of this.#mediaMeta.getLocalFiles(item)) {
+            if (await fileExists(local.path, LOCAL_PROBE_TIMEOUT_MS)) {
+                return null;
+            }
+        }
+        const deadline = Date.now() + RESOLVE_BUDGET_MS;
+        const candidate = await this.#select(
+            item,
+            quality,
+            { allowSimilarFallback: false },
+            deadline,
+        );
+        if (
+            !candidate ||
+            candidate.similar ||
+            candidate.resolved.quality !== quality ||
+            candidate.resolved.streamType !== StreamType.Progressive
+        ) {
+            return null;
+        }
+        const url = candidate.resolved.source.url;
+        if (!/^https?:\/\//i.test(url)) {
+            return null;
+        }
+        if (await this.#blockedByCellular(item)) {
+            return null;
+        }
+        return candidate.resolved.source;
+    }
+
+    /**
      * 流量闸：开关关且当前连接要花流量即拦
      * unknown 一并拦——系统说「判不出来」不等于「不花流量」，赌错就是用户的流量
      */

@@ -8,12 +8,10 @@
  * 全是纯函数、不碰存储。算法尚未冻结（将来可能把源变体纳入 `contentKey`），
  * 所以调用方拿到后必须把结果**记下来**（见 `TransferIdentity`），不能事后按当前算法重算
  */
-import CryptoJS from 'crypto-js';
-
-import { mediaKey } from '@/utils/media';
+import { contentKeyOf } from '@/utils/media';
 import { firstNonBlank, sanitizeFileName } from '@/utils/text';
 
-import type { MediaRef, MusicItem, QualityKey } from '@/types';
+import type { MusicItem } from '@/types';
 
 /**
  * finalName 的 UTF-8 字节预算：文件名单段上限约 255 字节，扣掉扩展名（`.flac`）与冲突重命名
@@ -27,9 +25,7 @@ const MAX_FINAL_NAME_BYTES = 240;
  * 由原生负责（尚未实现），届时可能把音源变体纳入本算法，故算法不冻结
  * 正因为会变，算出的值必须随 `TransferIdentity` 落库：日后拿新算法重算会对不上盘上的旧文件
  */
-export function contentKeyOf(ref: MediaRef, quality: QualityKey): string {
-    return CryptoJS.SHA256(`${mediaKey(ref)}::${quality}`).toString();
-}
+export { contentKeyOf };
 
 /**
  * #708 替代插件解析出的字节未必与原插件同档相同：换了解析插件就换一个 contentKey，
