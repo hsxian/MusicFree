@@ -100,6 +100,7 @@ const mockPendingDelays: Array<{
     signal?: AbortSignal;
 }> = [];
 jest.mock('@/infra/timer', () => ({
+    withTimeout: <T>(promise: Promise<T>) => promise,
     delay: (ms: number, options?: { signal?: AbortSignal }) => {
         mockDelays.push(ms);
         return new Promise<void>((resolve, reject) => {
@@ -138,6 +139,7 @@ jest.mock('./playbackFileCache', () => ({
 import { audioEngine, StreamType } from '@/native/audioEngine';
 import { LOCAL_MEDIA_PLATFORM } from '@/utils/media';
 
+import { playbackFileCache } from './playbackFileCache';
 import { PlayQueue } from './queue';
 import { SlotController } from './slots';
 import { RepeatMode } from './types';
@@ -2312,5 +2314,48 @@ describe('SlotController · 预取拉源失败', () => {
             code: 'sourceUnavailable',
             item: B,
         });
+    });
+});
+
+describe('SlotController · 切歌 UI 先行', () => {
+    it('整曲下载未完成时 onCurrentChange 已切到新曲；下载完成后才下发原生', async () => {
+        const { controller, hooks } = makeController(RepeatMode.Queue, {
+            resolveExactProgressive: async () =>
+                ({ url: 'https://example.com/b.mp3' }) as never,
+        });
+        await controller.setup();
+        let finishDownload = (_path: string) => undefined as void;
+        jest.mocked(playbackFileCache.ensure).mockImplementationOnce(
+            () =>
+                new Promise<string>(resolve => {
+                    finishDownload = path => resolve(path);
+                }),
+        );
+        const onCurrentChange = hooks.onCurrentChange as jest.Mock;
+        onCurrentChange.mockClear();
+        engine.setAudio.mockClear();
+
+        const playing = controller.play(B);
+        await flush();
+
+        expect(onCurrentChange).toHaveBeenCalledWith(B);
+        expect(engine.setAudio).not.toHaveBeenCalled();
+
+        finishDownload('/cache/b.mp3');
+        await playing;
+        expect(engine.setAudio).toHaveBeenCalledTimes(1);
+    });
+
+    it('原生换源失败时 UI 回滚到上一曲', async () => {
+        const { controller, hooks } = makeController();
+        await controller.setup();
+        await controller.play(A);
+        engine.setAudio.mockRejectedValueOnce(new Error('bridge down'));
+        const onCurrentChange = hooks.onCurrentChange as jest.Mock;
+        onCurrentChange.mockClear();
+
+        await controller.play(B);
+
+        expect(onCurrentChange).toHaveBeenLastCalledWith(A);
     });
 });

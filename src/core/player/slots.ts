@@ -651,6 +651,9 @@ export class SlotController {
         const prevNext = this.#next;
         const prevIntent = this.#intent;
         const quality = this.#hooks.getPreferredQuality();
+        // UI 立即切到新曲：整曲下载可能要几十秒，先让列表高亮 / 歌名封面跟上点击，
+        // 原生仍在下载完成后才换源。失败时随账本一起回滚。
+        this.#hooks.onCurrentChange(item);
         // 先下完再播：未缓存且能拿到精确 progressive 源时，等整曲落盘后再下发原生
         const localPath =
             preferredLocalPath ?? (await this.#ensureWholeTrack(item, quality));
@@ -671,9 +674,9 @@ export class SlotController {
             this.#current = prevCurrent;
             this.#next = prevNext;
             this.#intent = isStoppedRejection(e) ? 'stopped' : prevIntent;
+            this.#hooks.onCurrentChange(prevCurrent?.item ?? null);
             return { status: 'failed' };
         }
-        this.#hooks.onCurrentChange(item);
         return { status: 'loaded', slotId: current.slotId };
     }
 
