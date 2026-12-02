@@ -26,6 +26,7 @@ import {
 import { showPluginAlternativePanel } from '@/widgets/overlays/PluginAlternativePanel';
 import { showPluginDescriptionPanel } from '@/widgets/overlays/PluginDescriptionPanel';
 import { showPluginVariablesPanel } from '@/widgets/overlays/PluginVariablesPanel';
+import { showTextPromptPanel } from '@/widgets/overlays/TextPromptPanel';
 
 import type { InstallFailure } from '@/core/plugin';
 import type { TranslationKey } from '@/i18n';
@@ -85,6 +86,7 @@ export function PluginDetails({
     const plugin = usePlugin(platform);
     const currentValues = usePluginUserVariables(platform);
     const currentAlternative = usePluginAlternative(platform);
+    const currentMatchNames = pluginManager.getMatchNames(platform);
     const allPlugins = usePlugins();
     const importingRef = useRef(false);
     const activeRef = useRef(active);
@@ -173,6 +175,42 @@ export function PluginDetails({
         });
         if (chosen !== undefined) {
             pluginManager.setAlternative(platform, chosen);
+        }
+    };
+
+    const editMatchNames = async () => {
+        const result = await showTextPromptPanel<string>({
+            title: t('pluginDetailsPanel.matchNames.label'),
+            message: t('pluginDetailsPanel.matchNames.message'),
+            defaultValue: currentMatchNames.join('\n'),
+            multiline: true,
+            autoCapitalize: 'none',
+            autoCorrect: false,
+            placeholder: t('pluginDetailsPanel.matchNames.placeholder'),
+            onSubmit: async value => {
+                const names = value
+                    .split(/[\n,，]/)
+                    .map(name => name.trim())
+                    .filter(Boolean);
+                const conflict = pluginManager.setMatchNames(platform, names);
+                if (conflict) {
+                    showToast(
+                        t(
+                            conflict === 'platform'
+                                ? 'pluginDetailsPanel.matchNames.conflictPlatform'
+                                : 'pluginDetailsPanel.matchNames.conflictName',
+                        ),
+                        { type: 'error' },
+                    );
+                    return { ok: false };
+                }
+                return { ok: true, result: value };
+            },
+        });
+        if (result !== undefined) {
+            queryClient.invalidateQueries({
+                queryKey: pluginQueryKey(platform),
+            });
         }
     };
 
@@ -312,6 +350,16 @@ export function PluginDetails({
                         t('pluginDetailsPanel.alternative.none')
                     }
                     onPress={setAlternative}
+                />
+                <PanelRow
+                    icon="route"
+                    label={t('pluginDetailsPanel.matchNames.label')}
+                    value={
+                        currentMatchNames.length
+                            ? currentMatchNames.join('、')
+                            : t('pluginDetailsPanel.matchNames.none')
+                    }
+                    onPress={editMatchNames}
                 />
                 {hasVariables ? (
                     <PanelRow

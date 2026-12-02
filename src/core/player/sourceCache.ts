@@ -220,6 +220,23 @@ export class SourceCache {
     }
 
     /**
+     * 按平台精准失效：匹配名变更后，以该平台为键的解析结果不再可信。
+     * cacheKey 是 JSON([platform,id,quality])，只删这一平台的条目，不碰无关缓存。
+     */
+    invalidatePlatform(platform: string): void {
+        for (const key of [...this.#entries.keys()]) {
+            try {
+                const parsed = JSON.parse(key);
+                if (Array.isArray(parsed) && parsed[0] === platform) {
+                    this.#delete(key);
+                }
+            } catch {
+                // 格式异常的键不属于本机制，跳过
+            }
+        }
+    }
+
+    /**
      * 解析入口：命中缓存直接返回；有在途请求则复用其 Promise（去重）；否则跑 factory、按 maxAge 写缓存
      * factory 返回 null 或抛错都算失败、不写缓存；in-flight 无论成败都在 finally 清掉
      */

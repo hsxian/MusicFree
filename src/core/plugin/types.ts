@@ -222,6 +222,17 @@ export interface IPluginManager {
     getByMediaItem(item: MediaBase): Plugin | undefined;
     /** 解析音源（播放、下载）用的插件：替代插件优先（见 sourcePlugin.ts） */
     pickSourcePlugin(item: MediaBase): Plugin | undefined;
+    /** 平台主键匹配名：曲目里出现这些名字时归到本插件 */
+    getMatchNames(platform: string): string[];
+    /** @returns 撞名原因；null 表示已设置成功 */
+    setMatchNames(
+        platform: string,
+        names: string[],
+    ): 'platform' | 'matchName' | null;
+    /** 把匹配名归一到插件主键；认不出时原样返回 */
+    resolvePlatform(platform: string): string;
+    /** 匹配名变更通知：受影响平台（含旧名/新名）的解析缓存据此精准失效 */
+    subscribeMatchNamesChange(listener: (platform: string) => void): () => void;
     /**
      * 支持搜索的已启用插件（按用户 order 升序）；传 type 再筛支持该搜索类型的
      * 命令式读取；React 侧用 useSearchablePlugins（响应插件增删 / 排序 / 启停）

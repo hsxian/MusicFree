@@ -845,6 +845,14 @@
             "label": "音源重定向",
             "none": "未設定"
         },
+        "matchNames": {
+            "label": "平台比對名",
+            "none": "未設定",
+            "message": "舊歌單出現這些平台名時，仍用本插件取源。一行一個，也可用逗號分隔。",
+            "placeholder": "例如：QQ音樂\nQQ音樂@舊版",
+            "conflictPlatform": "比對名不能是其它插件的主鍵",
+            "conflictName": "比對名已被其它插件佔用"
+        },
         "variables": {
             "label": "變數"
         },
