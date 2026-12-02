@@ -844,6 +844,14 @@
             "label": "音源重定向",
             "none": "未设置"
         },
+        "matchNames": {
+            "label": "平台匹配名",
+            "none": "未设置",
+            "message": "旧歌单里出现这些平台名时，仍用本插件取源。一行一个，也可用逗号分隔。",
+            "placeholder": "例如：QQ音乐\nQQ音乐@旧版",
+            "conflictPlatform": "匹配名不能是其它插件的主键",
+            "conflictName": "匹配名已被其它插件占用"
+        },
         "variables": {
             "label": "变量"
         },

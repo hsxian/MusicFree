@@ -202,6 +202,49 @@ async function setupFresh(): Promise<PluginManager> {
     return manager;
 }
 
+describe('平台匹配名', () => {
+    it('主键优先，匹配名兜底；撞主键时拒绝', async () => {
+        const manager = await setupFresh();
+        seedPlugins([
+            fakePlugin('old-qq', {
+                supportedMethods: new Set(['getMediaSource']),
+            }),
+            fakePlugin('new-qq', {
+                supportedMethods: new Set(['getMediaSource']),
+            }),
+        ]);
+
+        expect(manager.setMatchNames('new-qq', ['old-qq'])).toBe('platform');
+        expect(
+            manager.setMatchNames('new-qq', [' QQ ', 'QQ', 'new-qq']),
+        ).toBeNull();
+        expect(manager.getMatchNames('new-qq')).toEqual(['QQ']);
+        expect(manager.resolvePlatform('QQ')).toBe('new-qq');
+        expect(manager.getByPlatform('QQ')?.platform).toBe('new-qq');
+        expect(manager.resolvePlatform('unknown')).toBe('unknown');
+    });
+
+    it('变更时通知受影响的新旧平台名', async () => {
+        const manager = await setupFresh();
+        seedPlugins([fakePlugin('p')]);
+        const changed: string[] = [];
+        manager.subscribeMatchNamesChange(name => changed.push(name));
+
+        manager.setMatchNames('p', ['legacy', 'other']);
+        manager.setMatchNames('p', ['other', ' newest ']);
+
+        expect(changed).toEqual([
+            'p',
+            'legacy',
+            'other',
+            'p',
+            'legacy',
+            'other',
+            'newest',
+        ]);
+    });
+});
+
 beforeEach(() => {
     // 清空各 store 内容而非移除实例：meta.ts 的 pluginMetaStore 在模块加载期已捕获，
     // 直接 registry.clear() 只会孤立该实例、其内容仍跨用例残留

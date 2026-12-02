@@ -207,6 +207,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
     #commitChain: Promise<unknown> = Promise.resolve();
     /** 最近一次启动对账是否成功；失败时 snapshotPlugins 拒绝，避免产出残缺备份 */
     #reconcileOk = false;
+    readonly #matchNamesListeners = new Set<(platform: string) => void>();
 
     constructor(deps: PluginManagerDeps) {
         this.#config = deps.config;
@@ -505,13 +506,88 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         if (isLocalPlatform(platform)) {
             return localPlugin;
         }
-        return getPlugins().get(platform);
+        const plugins = getPlugins();
+        const exact = plugins.get(platform);
+        if (exact) {
+            return exact;
+        }
+        // 主键没命中才看匹配名；按 order 取第一个，避免 Map 顺序决定结果
+        for (const candidate of this.#getEnabledSorted()) {
+            if (
+                this.#meta.getMatchNames(candidate.platform).includes(platform)
+            ) {
+                return candidate;
+            }
+        }
+        return undefined;
     }
 
     getByMediaItem(item: MediaBase): Plugin | undefined {
         return this.getByPlatform(item.platform);
     }
     pickSourcePlugin = (item: MediaBase) => sourcePluginOf(this, item);
+
+    getMatchNames(platform: string): string[] {
+        return this.#meta.getMatchNames(platform);
+    }
+
+    setMatchNames(
+        platform: string,
+        names: string[],
+    ): 'platform' | 'matchName' | null {
+        const normalized = names.map(name => name.trim()).filter(Boolean);
+        const others = this.getAll().filter(
+            plugin => plugin.platform !== platform,
+        );
+        for (const name of normalized) {
+            if (name === platform) {
+                continue;
+            }
+            if (others.some(plugin => plugin.platform === name)) {
+                return 'platform';
+            }
+            if (
+                others.some(plugin =>
+                    this.#meta.getMatchNames(plugin.platform).includes(name),
+                )
+            ) {
+                return 'matchName';
+            }
+        }
+        const previous = this.getMatchNames(platform);
+        this.#meta.setMatchNames(platform, normalized);
+        // 换数组引用让已挂载页面重算，同时精准失效旧名/新名的解析结果
+        setPlugins(new Map(getPlugins()));
+        for (const name of new Set([platform, ...previous, ...normalized])) {
+            for (const listener of this.#matchNamesListeners) {
+                listener(name);
+            }
+        }
+        return null;
+    }
+
+    resolvePlatform(platform: string): string {
+        return this.getByPlatform(platform)?.platform ?? platform;
+    }
+
+    subscribeMatchNamesChange(
+        listener: (platform: string) => void,
+    ): () => void {
+        this.#matchNamesListeners.add(listener);
+        return () => this.#matchNamesListeners.delete(listener);
+    }
+
+    /** 启用中的插件，按用户 order 排；匹配名冲突时按此顺序稳定裁决 */
+    #getEnabledSorted(): Plugin[] {
+        const plugins = getPlugins();
+        const disabled = new Set(this.#meta.getDisabled());
+        return this.getOrder()
+            .map(platform => plugins.get(platform))
+            .filter(
+                (plugin): plugin is Plugin =>
+                    plugin !== undefined && !disabled.has(plugin.platform),
+            );
+    }
 
     getSearchablePlugins(type?: MediaType): Plugin[] {
         const plugins = getPlugins();

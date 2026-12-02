@@ -888,6 +888,14 @@
             "label": "Plugin Redirect",
             "none": "Not set"
         },
+        "matchNames": {
+            "label": "Platform match names",
+            "none": "Not set",
+            "message": "Old playlists using these platform names will still resolve through this plugin. One per line, or comma separated.",
+            "placeholder": "e.g. QQ Music\nQQ Music (legacy)",
+            "conflictPlatform": "A match name cannot be another plugin's primary key",
+            "conflictName": "A match name is already used by another plugin"
+        },
         "variables": {
             "label": "Variables"
         },
