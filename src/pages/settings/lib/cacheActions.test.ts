@@ -6,12 +6,14 @@ import {
 } from './cacheActions';
 
 const mockClearStreamingCache = jest.fn<Promise<number>, []>();
+const mockClearOfflineCache = jest.fn<Promise<number>, []>();
 const mockClearMemoryCache = jest.fn<Promise<boolean>, []>();
 const mockClearDiskCache = jest.fn<Promise<boolean>, []>();
 
 jest.mock('@/core/player', () => ({
     player: {
         clearStreamingCache: () => mockClearStreamingCache(),
+        clearOfflineCache: () => mockClearOfflineCache(),
     },
 }));
 
@@ -27,6 +29,7 @@ const queryKey = ['settings', 'streamingCacheSize'] as const;
 beforeEach(() => {
     jest.clearAllMocks();
     mockClearStreamingCache.mockResolvedValue(0);
+    mockClearOfflineCache.mockResolvedValue(0);
     mockClearMemoryCache.mockResolvedValue(true);
     mockClearDiskCache.mockResolvedValue(true);
 });

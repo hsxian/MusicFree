@@ -104,7 +104,7 @@ export class PlaybackFileCache {
     readonly #inflight = new Map<string, Promise<string | null>>();
     readonly #pending = new Map<string, PendingTask>();
     #watchdog: ReturnType<typeof setInterval> | undefined;
-    #started = false;
+    #setupPromise: Promise<void> | undefined;
     #limitBytes = DEFAULT_LIMIT;
 
     /** 容量与 basic.maxCacheSize 共用同一上限 */
@@ -114,17 +114,19 @@ export class PlaybackFileCache {
         }
     }
 
-    setup(): void {
-        if (this.#started) {
-            return;
-        }
-        this.#started = true;
+    setup(): Promise<void> {
+        this.#setupPromise ??= this.#doSetup();
+        return this.#setupPromise;
+    }
+
+    async #doSetup(): Promise<void> {
         mkdir(playbackCacheDir).catch(() => undefined);
-        downloadEngine.setup().catch(() => undefined);
         this.#hydrate();
         if (!isDownloadEngineSupported) {
             return;
         }
+        // 首个缓存任务必须排在下载引擎初始化之后；失败不抛，任务侧再按 unsupported 回退
+        await downloadEngine.setup().catch(() => undefined);
         downloadEngine.onComplete(event => {
             this.#finish(
                 event.taskId,
@@ -188,7 +190,7 @@ export class PlaybackFileCache {
         quality: QualityKey,
         source: AudioSource,
     ): Promise<string | null> {
-        this.setup();
+        await this.setup();
         if (!isDownloadEngineSupported || isLocalPlatform(item.platform)) {
             return null;
         }
