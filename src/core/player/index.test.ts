@@ -22,6 +22,15 @@ jest.mock('./sourceCache', () => ({
     sourceCacheKey: () => '',
 }));
 jest.mock('./sourceResolver', () => ({ SourceResolver: class {} }));
+jest.mock('./playbackFileCache', () => ({
+    playbackFileCache: {
+        configure: jest.fn(),
+        setup: jest.fn(async () => undefined),
+        getSize: jest.fn(async () => 0),
+        clear: jest.fn(async () => undefined),
+        invalidatePlatform: jest.fn(async () => undefined),
+    },
+}));
 
 const mockReload = jest.fn(
     async (_resumePosition?: number): Promise<void> => undefined,
