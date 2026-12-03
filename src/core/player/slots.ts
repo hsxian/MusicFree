@@ -646,9 +646,12 @@ export class SlotController {
         // UI 立即切到新曲：整曲下载可能要几十秒，先让列表高亮 / 歌名封面跟上点击，
         // 原生仍在下载完成后才换源。失败时随账本一起回滚。
         this.#hooks.onCurrentChange(item);
-        // 先下完再播：未缓存且能拿到精确 progressive 源时，等整曲落盘后再下发原生
+        // 串流即起 + 后台转正：只查已落盘的整曲缓存（命中即播本地文件），否则不等下载——
+        // 直接用精确 progressive 远程源起播（media3 边播边分块缓存），整曲下载挪到起播成功后的后台预取，
+        // 下完 + tag 校验通过才写索引转正，供下次 / 断网命中。起播不再被整曲下载阻塞。
         const localPath =
-            preferredLocalPath ?? (await this.#ensureWholeTrack(item, quality));
+            preferredLocalPath ??
+            (await this.#lookupCachedTrack(item, quality));
         const current = this.#makeSlot(item, quality, localPath);
         const next = this.#nextSlotFor(item);
         this.#current = current;
@@ -669,6 +672,8 @@ export class SlotController {
             this.#hooks.onCurrentChange(prevCurrent?.item ?? null);
             return { status: 'failed' };
         }
+        // 起播成功后才后台补整曲：未本地命中时后台下完整首转正，不打断正在串流的播放
+        this.#cacheCurrentTrack(item, quality, current);
         return { status: 'loaded', slotId: current.slotId };
     }
 
@@ -1220,16 +1225,20 @@ export class SlotController {
         }
     }
 
-    /** 目标档优先，随后按更高档就近重试：插件兜底错版被 tag 校验丢弃时升档拿官方源 */
-    async #fetchWholeTrack(
-        item: MusicItem,
-        quality: QualityKey,
-    ): Promise<string | undefined> {
-        const order = [
+    /** 目标档 + 依次更高档：插件兜底错版被 tag 校验丢弃时按此升档拿官方源 */
+    #qualityOrder(quality: QualityKey): QualityKey[] {
+        return [
             quality,
             ...QUALITY_KEYS.slice(QUALITY_KEYS.indexOf(quality) + 1),
         ];
-        for (const q of order) {
+    }
+
+    /** 只查各档已落盘的整曲缓存，命中返回本地路径；绝不触发下载 */
+    async #lookupCachedTrack(
+        item: MusicItem,
+        quality: QualityKey,
+    ): Promise<string | undefined> {
+        for (const q of this.#qualityOrder(quality)) {
             const cached = await playbackFileCache.get(item, q);
             if (cached) {
                 console.warn(
@@ -1238,10 +1247,35 @@ export class SlotController {
                 return cached;
             }
         }
+        return undefined;
+    }
+
+    /** 起播后后台补当前曲整曲：下完 + 校验通过即写索引转正，供下次 / 断网命中。
+     *  不经起播超时（已在串流，整曲可从容下完，卡死由下载引擎内部超时兜底）；失败 / 切歌静默放弃，不打断在播 */
+    #cacheCurrentTrack(
+        item: MusicItem,
+        quality: QualityKey,
+        current: Slot,
+    ): void {
+        if (current.preferredLocalPath || isLocalPlatform(item.platform)) {
+            return; // 已本地命中 / 本地歌：无需再下
+        }
+        void this.#fetchWholeTrack(item, quality).catch(() => undefined);
+    }
+
+    /** 目标档优先，随后按更高档就近重试：先查缓存，未命中则解析精确源整曲下载 */
+    async #fetchWholeTrack(
+        item: MusicItem,
+        quality: QualityKey,
+    ): Promise<string | undefined> {
+        const cached = await this.#lookupCachedTrack(item, quality);
+        if (cached) {
+            return cached;
+        }
         if (isLocalPlatform(item.platform)) {
             return undefined;
         }
-        for (const q of order) {
+        for (const q of this.#qualityOrder(quality)) {
             const source = await this.#resolver.resolveExactProgressive(
                 item,
                 q,
