@@ -2318,32 +2318,30 @@ describe('SlotController · 预取拉源失败', () => {
 });
 
 describe('SlotController · 切歌 UI 先行', () => {
-    it('整曲下载未完成时 onCurrentChange 已切到新曲；下载完成后才下发原生', async () => {
+    it('切歌立即串流起播、不等整曲下载；整曲下载转后台预取', async () => {
         const { controller, hooks } = makeController(RepeatMode.Queue, {
             resolveExactProgressive: async () =>
-                ({ url: 'https://example.com/b.mp3' }) as never,
+                ({ url: 'https://example.com/b.mp3' } as never),
         });
         await controller.setup();
-        let finishDownload = (_path: string) => undefined as void;
+        jest.mocked(playbackFileCache.ensure).mockClear();
+        // 后台整曲下载挂起不返回：模拟"还在下"，验证它不阻塞起播
         jest.mocked(playbackFileCache.ensure).mockImplementationOnce(
-            () =>
-                new Promise<string>(resolve => {
-                    finishDownload = path => resolve(path);
-                }),
+            () => new Promise<string>(() => undefined),
         );
         const onCurrentChange = hooks.onCurrentChange as jest.Mock;
         onCurrentChange.mockClear();
         engine.setAudio.mockClear();
 
-        const playing = controller.play(B);
+        controller.play(B);
         await flush();
 
+        // UI 立即切到新曲
         expect(onCurrentChange).toHaveBeenCalledWith(B);
-        expect(engine.setAudio).not.toHaveBeenCalled();
-
-        finishDownload('/cache/b.mp3');
-        await playing;
+        // 关键：不阻塞等整曲，立即下发原生（远程串流即起）
         expect(engine.setAudio).toHaveBeenCalledTimes(1);
+        // 整曲下载已挪到起播后后台发起，且不阻塞起播
+        expect(playbackFileCache.ensure).toHaveBeenCalled();
     });
 
     it('原生换源失败时 UI 回滚到上一曲', async () => {
