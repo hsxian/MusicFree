@@ -22,6 +22,7 @@ import { isLocalPlatform } from '@/utils/media';
 
 import { assembleContainer } from '../container';
 
+import { activateAutoBackup } from './autoBackupWatcher';
 import { syncCustomNotificationButtons } from './customNotificationButtons';
 import { activateDeepLinkHandling, captureDeepLinks } from './deepLinkHandler';
 import { installErrorHandlers } from './errorHandlers';
@@ -146,4 +147,6 @@ export async function bootstrap(): Promise<void> {
 
     // 插件自动更新：开关开且距上次满一天才跑，全程静默；不 await，纯后台（内部恒 resolve）
     pluginManager.autoUpdate();
+    // 自动备份：开关开且距上次满一天才静默备份；回前台再查。注册监听即返回，纯后台（内部恒 resolve）
+    activateAutoBackup();
 }
