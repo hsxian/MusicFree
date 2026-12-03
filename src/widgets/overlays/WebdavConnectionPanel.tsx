@@ -10,6 +10,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { definePanel } from '@/components/overlay';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { Switch } from '@/components/ui/Switch';
 import { Text } from '@/components/ui/Text';
 import {
     backup,
@@ -73,6 +74,9 @@ function WebdavConnectionPanelView({ close }: OverlayProps<void, true>) {
     const [password, setPassword] = useState(
         () => config.get('webdav.password') ?? '',
     );
+    const [autoBackup, setAutoBackup] = useState(
+        () => config.get('webdav.autoBackup') ?? false,
+    );
     const [test, setTest] = useState<TestResult>(null);
     const [testing, setTesting] = useState(false);
     // 探测中途要能停：探测自带超时兜底，但没人该被一个不回包的服务器锁住整张表单
@@ -126,6 +130,7 @@ function WebdavConnectionPanelView({ close }: OverlayProps<void, true>) {
         config.set('webdav.url', trimmedUrl);
         config.set('webdav.username', username);
         config.set('webdav.password', password);
+        config.set('webdav.autoBackup', autoBackup);
         close(true);
     };
 
@@ -242,6 +247,22 @@ function WebdavConnectionPanelView({ close }: OverlayProps<void, true>) {
                 ) : null}
             </View>
 
+            <View style={styles.switchRow}>
+                <View style={styles.switchText}>
+                    <Text size="sm" weight="medium">
+                        {t('webdavConnectionPanel.autoBackup')}
+                    </Text>
+                    <Text size="sm" color="textSecondary">
+                        {t('webdavConnectionPanel.autoBackupHint')}
+                    </Text>
+                </View>
+                <Switch
+                    checked={autoBackup}
+                    onChange={setAutoBackup}
+                    accessibilityLabel={t('webdavConnectionPanel.autoBackup')}
+                />
+            </View>
+
             <View style={styles.actions}>
                 <Button
                     variant="filled"
@@ -293,5 +314,15 @@ const styles = StyleSheet.create({
     },
     actionBtn: {
         flex: 1,
+    },
+    switchRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: space.md,
+    },
+    switchText: {
+        flex: 1,
+        gap: space.xs,
     },
 });
