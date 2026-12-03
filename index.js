@@ -2,6 +2,11 @@
  * @format
  */
 
+// Web Streams polyfill：Expo 的 winter fetch（expo/build/winter/fetch/FetchResponse.js）在
+// Response.text()/body 里 `new ReadableStream(...)`，却假定该全局由 RN 注入；RN 0.88 未注入，
+// 缺失会让任何读响应体的请求（WebDAV 连接/备份）抛 ReferenceError。须先于其它 import 装上全局
+import 'web-streams-polyfill';
+
 // 安全随机 polyfill：为 crypto.getRandomValues 供源（uuid / crypto-js 随机依赖它），须先于其它 import
 import 'react-native-get-random-values';
 import * as SplashScreen from 'expo-splash-screen';
