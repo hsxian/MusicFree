@@ -1518,7 +1518,9 @@
         "test": "测试连接",
         "testOk": "连接成功",
         "testFailed": "连接失败：{reason}。仍可保存配置，使用 WebDAV 时将再次尝试连接",
-        "testTimedOut": "连接超时：服务器一直没有响应，检查地址、端口与网络后再试。仍可保存配置"
+        "testTimedOut": "连接超时：服务器一直没有响应，检查地址、端口与网络后再试。仍可保存配置",
+        "autoBackup": "自动备份",
+        "autoBackupHint": "开启后应用会在使用期间定期自动备份到 WebDAV；应用完全关闭时不会备份"
     },
     "settings": {
         "title": "设置",

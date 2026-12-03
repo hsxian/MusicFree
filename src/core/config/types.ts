@@ -141,6 +141,10 @@ export interface ConfigSchema {
     'webdav.url': string;
     'webdav.username': string;
     'webdav.password': string;
+    /** 自动备份开关：开则应用运行期间定期静默备份到 WebDAV（设备本地设置，同凭据不进备份文件） */
+    'webdav.autoBackup': boolean;
+    /** 上次自动备份时间戳(ms)：调度节流用，随 webdav.* 一并排除在备份白名单外 */
+    'webdav.autoBackupAt': number;
 }
 
 export type ConfigKey = keyof ConfigSchema;
@@ -219,6 +223,8 @@ export const configDefaults: Partial<ConfigSchema> = {
     // 睡眠场景里几分钟误差无代价、被切醒有，故默认不中断歌曲
     // lastCustomMinutes 不列默认 → 未用过自定义时读回 undefined，面板不显示「上次」
     'sleepTimer.waitForCurrentEnd': true,
+    'webdav.autoBackup': false,
+    'webdav.autoBackupAt': 0,
 };
 
 /** 0–1 比例的归一化坐标 */
@@ -310,6 +316,8 @@ export const configRules = {
     'webdav.url': isNonEmptyString,
     'webdav.username': isString,
     'webdav.password': isString,
+    'webdav.autoBackup': isBoolean,
+    'webdav.autoBackupAt': isFiniteNumber,
 } satisfies {
     [K in ConfigKey]: (value: unknown) => value is ConfigSchema[K];
 };

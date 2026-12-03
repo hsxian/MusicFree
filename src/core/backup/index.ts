@@ -719,6 +719,10 @@ export function provideBackup(instance: IBackup): void {
     backup = instance;
 }
 
+// 自动备份调度：纯函数 + 注入依赖，app 层组合根接 config 与 backup 后按周期调用
+export { runAutoBackupIfDue } from './autoBackup';
+export type { AutoBackupDeps } from './autoBackup';
+
 export type {
     AbortOptions,
     BackupDeps,

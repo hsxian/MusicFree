@@ -1518,7 +1518,9 @@
         "test": "測試連線",
         "testOk": "連線成功",
         "testFailed": "連線失敗：{reason}。仍可儲存設定，使用 WebDAV 時將再次嘗試連線",
-        "testTimedOut": "連線逾時：伺服器一直沒有回應，檢查網址、通訊埠與網路後再試。仍可儲存設定"
+        "testTimedOut": "連線逾時：伺服器一直沒有回應，檢查網址、通訊埠與網路後再試。仍可儲存設定",
+        "autoBackup": "自動備份",
+        "autoBackupHint": "開啟後應用程式會在使用期間定期自動備份到 WebDAV；應用程式完全關閉時不會備份"
     },
     "settings": {
         "title": "設定",
