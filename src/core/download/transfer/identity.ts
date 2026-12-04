@@ -8,10 +8,12 @@
  * 全是纯函数、不碰存储。算法尚未冻结（将来可能把源变体纳入 `contentKey`），
  * 所以调用方拿到后必须把结果**记下来**（见 `TransferIdentity`），不能事后按当前算法重算
  */
+import CryptoJS from 'crypto-js';
+
 import { contentKeyOf } from '@/utils/media';
 import { firstNonBlank, sanitizeFileName } from '@/utils/text';
 
-import type { MusicItem } from '@/types';
+import type { MediaRef, MusicItem, QualityKey } from '@/types';
 
 /**
  * finalName 的 UTF-8 字节预算：文件名单段上限约 255 字节，扣掉扩展名（`.flac`）与冲突重命名
