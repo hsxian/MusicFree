@@ -19,6 +19,7 @@ import {
 } from '@/core/backup';
 import { config } from '@/core/config';
 import { errorLog } from '@/core/errorLog';
+import { newSyncSpace, normalizeSyncSpace } from '@/core/sync';
 import { space } from '@/design';
 import { useT } from '@/i18n';
 import { httpHostOf } from '@/utils/url';
@@ -73,6 +74,10 @@ function WebdavConnectionPanelView({ close }: OverlayProps<void, true>) {
     const [password, setPassword] = useState(
         () => config.get('webdav.password') ?? '',
     );
+    // 同步码为空即关闭同步；同码设备共用同一远端目录
+    const [syncSpace, setSyncSpace] = useState(
+        () => config.get('webdav.syncSpace') ?? '',
+    );
     const [test, setTest] = useState<TestResult>(null);
     const [testing, setTesting] = useState(false);
     // 探测中途要能停：探测自带超时兜底，但没人该被一个不回包的服务器锁住整张表单
@@ -126,6 +131,7 @@ function WebdavConnectionPanelView({ close }: OverlayProps<void, true>) {
         config.set('webdav.url', trimmedUrl);
         config.set('webdav.username', username);
         config.set('webdav.password', password);
+        config.set('webdav.syncSpace', normalizeSyncSpace(syncSpace));
         close(true);
     };
 
@@ -197,6 +203,39 @@ function WebdavConnectionPanelView({ close }: OverlayProps<void, true>) {
                 />
                 <Text size="sm" color="textSecondary">
                     {t('webdavConnectionPanel.passwordHint')}
+                </Text>
+            </View>
+
+            <View style={styles.field}>
+                <Text size="sm" color="textSecondary">
+                    {t('webdavConnectionPanel.syncSpace')}
+                </Text>
+                <View style={styles.testRow}>
+                    <Input
+                        value={syncSpace}
+                        onChangeText={setSyncSpace}
+                        placeholder={t(
+                            'webdavConnectionPanel.syncSpacePlaceholder',
+                        )}
+                        accessibilityLabel={t(
+                            'webdavConnectionPanel.syncSpace',
+                        )}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        style={styles.testBtn}
+                        disabled={testing}
+                    />
+                    <Button
+                        variant="outline"
+                        tone="neutral"
+                        disabled={testing}
+                        onPress={() => setSyncSpace(newSyncSpace())}
+                    >
+                        {t('webdavConnectionPanel.generateSyncSpace')}
+                    </Button>
+                </View>
+                <Text size="sm" color="textSecondary">
+                    {t('webdavConnectionPanel.syncSpaceHint')}
                 </Text>
             </View>
 

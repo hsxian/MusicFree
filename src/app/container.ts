@@ -21,6 +21,7 @@ import { Playlist, providePlaylist } from '@/core/playlist';
 import { PluginManager, providePluginManager } from '@/core/plugin';
 import { provideSessionLyric, SessionLyric } from '@/core/sessionLyric';
 import { SleepTimer, provideSleepTimer } from '@/core/sleepTimer';
+import { Sync, createArtworkPort, provideSync } from '@/core/sync';
 import { provideTheme, Theme } from '@/core/theme';
 import { getLocale } from '@/i18n';
 import {
@@ -132,6 +133,17 @@ export function assembleContainer(): void {
         config,
     });
     provideBackup(backup);
+
+    // —— 多设备同步：复用备份快照与插件 / 歌单端口，前台调度由 bootstrap 启 ——
+    provideSync(
+        new Sync({
+            config,
+            backup,
+            playlist,
+            pluginManager,
+            artwork: createArtworkPort(),
+        }),
+    );
 
     // —— 更新检查：无依赖，只取远端清单与本机版本比对 ——
     provideAppUpdate(new AppUpdate());

@@ -212,6 +212,8 @@ export interface WebdavStore {
      * 空值 `parseInt` 出 `NaN`——类型上是 number，运行时可能是 0 或 NaN，调用方要自己判
      */
     getFileSize(path: string): Promise<number>;
+    /** 列出目录下的文件名（只列文件，不含子目录）；目录不存在时返回空数组 */
+    listFiles(path: string): Promise<string[]>;
     /** 确保目录存在（逐级创建）；该路径被同名文件占用时 throw */
     ensureDir(path: string): Promise<void>;
     /**
@@ -322,6 +324,55 @@ export function createWebdavStore(
                 throw new Error(`WebDAV 远端 ${path} 不是文件`);
             }
             return info.size;
+        },
+        async listFiles(path) {
+            let result;
+            try {
+                result = await meta('PROPFIND', async signal => {
+                    const response = await request(path, {
+                        method: 'PROPFIND',
+                        headers: {
+                            Accept: 'text/plain,application/xml',
+                            Depth: '1',
+                        },
+                        signal,
+                    });
+                    return parseXML(await response.text());
+                });
+            } catch (error) {
+                if (
+                    error instanceof Error &&
+                    (error as { status?: number }).status === 404
+                ) {
+                    return [];
+                }
+                throw error;
+            }
+            return result.multistatus.response.flatMap(item => {
+                const prop = (
+                    item as {
+                        propstat?: {
+                            prop?: { resourcetype?: { collection?: unknown } };
+                        };
+                    }
+                ).propstat?.prop;
+                if (prop?.resourcetype?.collection !== undefined) {
+                    return [];
+                }
+                const href = (item as { href?: string }).href;
+                if (typeof href !== 'string') {
+                    return [];
+                }
+                const encoded = href.split('/').filter(Boolean).pop();
+                if (!encoded) {
+                    return [];
+                }
+                try {
+                    return [decodeURIComponent(encoded)];
+                } catch {
+                    return [encoded];
+                }
+            });
         },
         async ensureDir(path) {
             /**
