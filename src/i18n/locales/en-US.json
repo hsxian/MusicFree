@@ -1642,6 +1642,10 @@
     },
     "webdavConnectionPanel": {
         "passwordHint": "Use an app password if your provider requires one, not your website login password.",
+        "syncSpace": "Sync code",
+        "syncSpacePlaceholder": "Leave empty to disable sync",
+        "generateSyncSpace": "Generate",
+        "syncSpaceHint": "Use the same code on one person's devices; use a different code for each person. Leave empty to turn sync off",
         "title": "WebDAV connection",
         "pathNote": "Backups are stored at /MusicFree/MusicFreeBackup.json",
         "serverUrl": "Server address",

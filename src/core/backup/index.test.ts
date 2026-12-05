@@ -118,6 +118,7 @@ const webdavStore = {
     testConnection: jest.fn(),
     exists: jest.fn(),
     getFileSize: jest.fn(),
+    listFiles: jest.fn(),
     ensureDir: jest.fn(),
     readFile: jest.fn(),
     writeFile: jest.fn(),

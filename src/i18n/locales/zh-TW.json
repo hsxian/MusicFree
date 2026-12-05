@@ -1508,6 +1508,10 @@
     },
     "webdavConnectionPanel": {
         "passwordHint": "若服務商要求應用程式授權密碼，請使用該密碼，而不是網頁登入密碼",
+        "syncSpace": "同步碼",
+        "syncSpacePlaceholder": "留空則不同步",
+        "generateSyncSpace": "產生",
+        "syncSpaceHint": "同一人的裝置填相同同步碼；不同人請用不同的碼。留空關閉同步",
         "title": "WebDAV 連線",
         "pathNote": "備份會儲存到 /MusicFree/MusicFreeBackup.json",
         "serverUrl": "伺服器地址",

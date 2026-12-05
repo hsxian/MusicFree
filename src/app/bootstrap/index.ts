@@ -22,6 +22,7 @@ import { isLocalPlatform } from '@/utils/media';
 
 import { assembleContainer } from '../container';
 
+import { activateAutoSync } from './autoSyncWatcher';
 import { syncCustomNotificationButtons } from './customNotificationButtons';
 import { activateDeepLinkHandling, captureDeepLinks } from './deepLinkHandler';
 import { installErrorHandlers } from './errorHandlers';
@@ -146,4 +147,6 @@ export async function bootstrap(): Promise<void> {
 
     // 插件自动更新：开关开且距上次满一天才跑，全程静默；不 await，纯后台（内部恒 resolve）
     pluginManager.autoUpdate();
+    // 多设备同步：只在前台且 Wi-Fi 下按间隔跑，内部静默；不 await，纯后台
+    activateAutoSync();
 }
