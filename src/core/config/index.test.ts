@@ -63,6 +63,15 @@ describe('读取边界', () => {
         },
     );
 
+    it('同步码缺省为空，节流时间为 0；非法值回落默认', () => {
+        expect(config.get('webdav.syncSpace')).toBe('');
+        expect(config.get('webdav.autoSyncAt')).toBe(0);
+        mockStored.set('webdav.syncSpace', 42);
+        mockStored.set('webdav.autoSyncAt', 'bad');
+        expect(config.get('webdav.syncSpace')).toBe('');
+        expect(config.get('webdav.autoSyncAt')).toBe(0);
+    });
+
     it('合值域的存量值原样返回；getStored 不校验', () => {
         mockStored.set('lyric.fontSize', 'large');
         expect(config.get('lyric.fontSize')).toBe('large');

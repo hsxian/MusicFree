@@ -143,6 +143,10 @@ export interface ConfigSchema {
     'webdav.url': string;
     'webdav.username': string;
     'webdav.password': string;
+    /** 同步码：空表示关闭；同一码的设备共用同一远端目录 */
+    'webdav.syncSpace': string;
+    /** 上次自动同步时间（ms），仅本地节流用 */
+    'webdav.autoSyncAt': number;
 }
 
 export type ConfigKey = keyof ConfigSchema;
@@ -222,6 +226,8 @@ export const configDefaults: Partial<ConfigSchema> = {
     // 睡眠场景里几分钟误差无代价、被切醒有，故默认不中断歌曲
     // lastCustomMinutes 不列默认 → 未用过自定义时读回 undefined，面板不显示「上次」
     'sleepTimer.waitForCurrentEnd': true,
+    'webdav.syncSpace': '',
+    'webdav.autoSyncAt': 0,
 };
 
 /** 0–1 比例的归一化坐标 */
@@ -314,6 +320,8 @@ export const configRules = {
     'webdav.url': isNonEmptyString,
     'webdav.username': isString,
     'webdav.password': isString,
+    'webdav.syncSpace': isString,
+    'webdav.autoSyncAt': isFiniteNumber,
 } satisfies {
     [K in ConfigKey]: (value: unknown) => value is ConfigSchema[K];
 };
