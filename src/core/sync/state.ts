@@ -16,6 +16,7 @@ import type {
     SyncRevision,
     SyncState,
 } from './types';
+import type { MusicItem } from '@/types';
 
 export function starKey(ref: { platform: string; id: string }): string {
     return `${ref.platform}::${ref.id}`;
@@ -162,7 +163,13 @@ export async function buildLocalState(
             }
             const key = mediaKey(item);
             seen.add(key);
-            tracks[key] = stamp(prev?.tracks[key], item, now, baseline);
+            // 备份信封是深只读快照；同步状态只比较与透传，不写入曲目
+            tracks[key] = stamp(
+                prev?.tracks[key],
+                item as MusicItem,
+                now,
+                baseline,
+            );
         }
         for (const [key, entry] of Object.entries(prev?.tracks ?? {})) {
             if (seen.has(key)) {
