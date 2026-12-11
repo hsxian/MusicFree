@@ -128,6 +128,10 @@ interface SearchSource {
 interface HarnessOptions {
     autoSearch?: boolean;
     searchSources?: SearchSource[];
+    /** 匹配名归一：旧 platform → 插件主键 */
+    resolvePlatform?: (platform: string) => string;
+    /** 插件私有取源字段 */
+    src?: Record<string, unknown>;
 }
 
 /** 用可控的 player / pluginManager mock 驱动一个 Lyric 实例 */
@@ -170,12 +174,17 @@ function makeHarness(
                 },
             } as unknown as Plugin),
     );
+    const resolvePlatform =
+        options.resolvePlatform ?? ((platform: string) => platform);
     const pluginManager = {
-        getByMediaItem: (item: MusicItem) =>
-            item.platform === currentPlugin.platform
+        getByMediaItem: (item: MusicItem) => {
+            const canonical = resolvePlatform(item.platform);
+            return canonical === currentPlugin.platform
                 ? currentPlugin
-                : searchPlugins.find(p => p.platform === item.platform),
+                : searchPlugins.find(p => p.platform === canonical);
+        },
         getSearchablePlugins: () => searchPlugins,
+        resolvePlatform,
     } as unknown as IPluginManager;
 
     // 按 mediaKey 索引的 side-table，忠实区分不同目标歌，便于验证写对目标
@@ -188,6 +197,7 @@ function makeHarness(
         getLyricOffset: () => 0,
         setLyricOffset: () => {},
         getLyricOverride: (ref: MediaRef) => store.get(mediaKey(ref)),
+        getSrc: () => options.src,
         setLyricOverride: setOverrideSpy,
         clearLyricOverride: (ref: MediaRef) => {
             store.delete(mediaKey(ref));
@@ -1288,5 +1298,50 @@ describe('歌词文件缓存', () => {
         await flush();
 
         expect(atomStore.get(lyricAtom).lines.map(l => l.text)).toEqual(['2']);
+    });
+
+    it('匹配名曲目：getLyric 收到归一后的主键与插件私有 _src', async () => {
+        const getLyric = jest.fn(async (item: MusicItem) => ({
+            rawLrc: `[00:01.00]${item.platform}/${item.id}`,
+        }));
+        const h = makeHarness(getLyric, true, {
+            resolvePlatform: platform =>
+                platform === 'legacy' ? 'p' : platform,
+            src: { mid: 'abc' },
+        });
+
+        h.setCurrent({ ...music('1'), platform: 'legacy' });
+        await flush();
+
+        expect(getLyric).toHaveBeenCalledWith(
+            expect.objectContaining({
+                platform: 'p',
+                id: '1',
+                _src: { mid: 'abc' },
+            }),
+        );
+        expect(atomStore.get(lyricAtom).lines.map(l => l.text)).toEqual([
+            'p/1',
+        ]);
+    });
+
+    it('匹配名曲目：配置前留下的负缓存不挡住重新取词', async () => {
+        mockReadCache.mockResolvedValueOnce({ kind: 'none' });
+        const h = makeHarness(
+            async () => ({ rawLrc: '[00:01.00]有词了' }),
+            true,
+            {
+                resolvePlatform: platform =>
+                    platform === 'legacy' ? 'p' : platform,
+            },
+        );
+
+        h.setCurrent({ ...music('2'), platform: 'legacy' });
+        await flush();
+
+        expect(h.pluginGetLyric).toHaveBeenCalledTimes(1);
+        expect(atomStore.get(lyricAtom).lines.map(l => l.text)).toEqual([
+            '有词了',
+        ]);
     });
 });

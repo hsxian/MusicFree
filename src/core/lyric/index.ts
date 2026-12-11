@@ -435,11 +435,19 @@ export class Lyric implements ILyric {
      * 记错任何一种，都会把「此刻拿不到」变成「一整天都没有」
      */
     async #resolvePluginLyric(item: MusicItem): Promise<RawLyric | null> {
+        // 匹配名命中的曲目 platform 是旧身份：插件按自己的主键识别自己和私有取源字段。
+        // 与取源路径（sourceResolver）对齐，只给插件传归一后的身份副本，不改 DTO/缓存键。
+        const canonicalPlatform =
+            this.#pluginManager.resolvePlatform?.(item.platform) ??
+            item.platform;
+        const isAlias = canonicalPlatform !== item.platform;
+        const src = this.#mediaMeta.getSrc?.(item);
         const cached = await readCachedLyric(item);
         if (cached.kind === 'hit') {
             return cached.lyric;
         }
-        if (cached.kind === 'none') {
+        // 配置匹配名前记下的「没词」负缓存来自错误的插件归口，不能继续挡住修复后的取词
+        if (cached.kind === 'none' && !isAlias) {
             return null;
         }
         const plugin = this.#pluginManager.getByMediaItem(item);
@@ -448,10 +456,18 @@ export class Lyric implements ILyric {
         if (!plugin || !canFetchLyric(plugin, item)) {
             return null;
         }
+        const pluginItem =
+            isAlias || src
+                ? {
+                      ...item,
+                      platform: canonicalPlatform,
+                      ...(src ? { _src: src } : {}),
+                  }
+                : item;
         let raw: RawLyric | null;
         try {
             raw = await withTimeout(
-                plugin.methods.getLyric(item),
+                plugin.methods.getLyric(pluginItem),
                 LYRIC_FETCH_TIMEOUT_MS,
             );
         } catch {
