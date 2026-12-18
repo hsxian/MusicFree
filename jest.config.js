@@ -7,7 +7,13 @@ module.exports = {
     // @react-navigation/routers：离页用例用真实 StackRouter 落栈状态
     // webdav：插件沙箱契约测试加载其 react-native 入口（ESM 构建）
     // markdown-it-cjk-friendly 及其依赖 get-east-asian-width：Markdown 解析层（只发 ESM）
+    moduleNameMapper: {
+        // 离线缓存经 playbackFileCache 加载 react-native-fs：测试里不碰原生 FS
+        '^@dr\\.pogodin/react-native-fs$':
+            '<rootDir>/src/core/player/fsFake.ts',
+        '^react-native-mmkv$': '<rootDir>/src/core/player/mmkvFake.ts',
+    },
     transformIgnorePatterns: [
-        'node_modules/(?!((jest-)?react-native|@react-native(-community)?|@react-navigation/routers|react-native-url-polyfill|uuid|jotai|webdav|markdown-it-cjk-friendly|get-east-asian-width)/)',
+        'node_modules/(?!((jest-)?react-native|@react-native(-community)?|@react-navigation/routers|react-native-url-polyfill|uuid|jotai|webdav|markdown-it-cjk-friendly|get-east-asian-width|@dr\\.pogodin/react-native-fs|react-native-mmkv|nitro-core|react-native-nitro-modules)/)',
     ],
 };
