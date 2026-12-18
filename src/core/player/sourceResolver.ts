@@ -366,7 +366,8 @@ export class SourceResolver {
     ): Promise<Candidate | null> {
         // 1. 有效解析插件：只走相似歌兜底时不选本插件；否则先把旧 platform 归一到当前主键，
         // 再交给上游的替代源/本插件选择（parser-swap，对齐 legacy）。只换解析时用的身份，不改 DTO。
-        const canonicalPlatform = this.#plugins.resolvePlatform(item.platform);
+        const canonicalPlatform =
+            this.#plugins.resolvePlatform?.(item.platform) ?? item.platform;
         const parser = opts.similarOnly
             ? null
             : this.#plugins.pickSourcePlugin(
@@ -377,7 +378,7 @@ export class SourceResolver {
         if (parser) {
             // 匹配名命中说明曲目的 platform 是旧身份；解析插件应按当前主键识别自己。
             // 只给插件用浅拷贝改身份，不从 DTO 落盘；_src 取 legacy MediaExtra 里插件自己产出的值。
-            const src = this.#mediaMeta.getSrc(item);
+            const src = this.#mediaMeta.getSrc?.(item);
             const pluginItem: ItemWithSrc = {
                 ...item,
                 platform: canonicalPlatform,
